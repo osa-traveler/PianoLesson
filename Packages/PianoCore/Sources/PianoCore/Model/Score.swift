@@ -11,15 +11,18 @@ public struct Score: Sendable {
     public private(set) var playNotes: [PlayNote]
     /// playNotes の最長の長さ（範囲検索に使う）
     public private(set) var maxPlayLength: Double
+    /// コードネーム（tick 順）
+    public var chordSymbols: [ChordSymbol]
 
     public init(title: String, composer: String? = nil, ticksPerQuarter: Int,
-                tempoMap: TempoMap, measures: [Measure], notes: [Note]) {
+                tempoMap: TempoMap, measures: [Measure], notes: [Note], chordSymbols: [ChordSymbol] = []) {
         self.title = title
         self.composer = composer
         self.ticksPerQuarter = ticksPerQuarter
         self.tempoMap = tempoMap
         self.measures = measures
         self.notes = notes.sorted { ($0.startTick, $0.id) < ($1.startTick, $1.id) }
+        self.chordSymbols = chordSymbols.sorted { $0.tick < $1.tick }
         self.playNotes = []
         self.maxPlayLength = 0
         self.playNotes = Self.makePlayNotes(self.notes, tpq: ticksPerQuarter)

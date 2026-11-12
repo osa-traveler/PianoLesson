@@ -58,6 +58,30 @@ import Testing
         #expect(e.measures[2].chords.first { $0.staff == 1 }?.heads.first?.accidental == .natural)
     }
 
+    @Test func readsChordSymbols() throws {
+        func harmony(_ inner: String, offset: Int? = nil) -> String {
+            "<harmony>\(inner)\(offset.map { "<offset>\($0)</offset>" } ?? "")</harmony>"
+        }
+        let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>"
+        let m1 = harmony("<root><root-step>F</root-step><root-alter>1</root-alter></root><kind text=\"m7\">minor-seventh</kind>"
+                         + "<degree><degree-value>11</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>")
+            + harmony("<root><root-step>C</root-step></root><kind>major</kind><bass><bass-step>E</bass-step></bass>", offset: 2)
+            + note
+        let m2 = harmony("<root><root-step>B</root-step><root-alter>-1</root-alter></root><kind>dominant</kind>")
+            + harmony("<kind>none</kind>", offset: 3)
+            + harmony("<root><root-step>D</root-step></root><kind>major</kind>").replacingOccurrences(of: "<harmony>", with: "<harmony print-object=\"no\">")
+            + note
+        let xml = """
+        <score-partwise><part-list><score-part id="P1"><part-name>P</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>\(m1)</measure>
+        <measure number="2">\(m2)</measure></part></score-partwise>
+        """
+        let score = try MusicXMLImporter.load(data: Data(xml.utf8), fallbackTitle: "x").score
+        #expect(score.chordSymbols.map(\.displayName) == ["F♯m7(11)", "C/E", "B♭7", "N.C."])
+        #expect(score.chordSymbols.map(\.tick) == [0, 960, 1920, 1920 + 1440])
+        #expect(score.chordSymbols.map(\.measureIndex) == [0, 0, 1, 1])
+    }
+
     @Test func rejectsTimewise() {
         let xml = Data("<score-timewise><part-list/></score-timewise>".utf8)
         #expect(throws: MusicXMLError.self) { try MusicXMLImporter.load(data: xml, fallbackTitle: "x") }

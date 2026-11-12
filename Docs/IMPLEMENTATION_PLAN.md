@@ -31,7 +31,7 @@ OMR の出力なので、楽譜として不整合がある。止まらずに読�
   - 不整合のある小節は読み込み後に一度だけ通知する
 - 12小節目は左手（staff 2）が丸ごと無い
 - パートは Voice（P1）と Piano（P2、`staves=2`）→ 仕様どおり `staves=2` の P2 を使う
-- `harmony`、`lyric`、`print`、`direction`、`articulations` などは読み飛ばす（通知の対象にもしない）
+- `lyric`、`print`、`direction`、`articulations` などは読み飛ばす（通知の対象にもしない）。`harmony`（コードネーム）は 2026-11-12 から読んで譜面に表示する
 
 ## 構成
 

@@ -156,6 +156,14 @@ private struct SettingsButton: View {
                         Stepper("先読み \(Int(settings.lookaheadBeats)) 拍", value: $settings.lookaheadBeats,
                                 in: PracticeSettings.lookaheadRange, step: 1)
                         Toggle("レーンを暗くする", isOn: $settings.darkLane)
+                        LabeledContent("譜面の送り方") {
+                            Picker("譜面の送り方", selection: $settings.scrollScore) {
+                                Text("流す").tag(true)
+                                Text("4小節ずつ").tag(false)
+                            }
+                            .pickerStyle(.segmented)
+                            .fixedSize()
+                        }
                     }
                     Section {
                         LabeledContent("判定の幅") {

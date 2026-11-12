@@ -9,6 +9,8 @@ import QuartzCore
 final class PracticeModel {
     let score: Score
     let engraving: EngravedScore
+    /// 譜面を流すときの座標
+    let scroll: ScoreScroll
     let songID: UUID
     @ObservationIgnored let clock: PracticeClock
     @ObservationIgnored let judge: PracticeJudge
@@ -48,6 +50,7 @@ final class PracticeModel {
         self.songID = songID
         self.settings = settings
         engraving = EngravedScore(score: score)
+        scroll = ScoreScroll(score: score)
         clock = PracticeClock(tempoMap: score.tempoMap)
         judge = PracticeJudge(score: score, clock: clock)
         if let range = settings.loopRange, range.upperBound >= score.measures.count {
@@ -85,11 +88,18 @@ final class PracticeModel {
             settings.loopRange = loop[0]...loop[1]
         }
         if defaults.bool(forKey: "darkLane") { settings.darkLane = true }
+        if defaults.object(forKey: "scrollScore") != nil { settings.scrollScore = defaults.bool(forKey: "scrollScore") }
         if defaults.bool(forKey: "autoplay") { togglePlay() }
         // 譜面のドラッグの再現: `-demoScrubX 700`（13インチの譜面パネルの座標）
         if let x = defaults.string(forKey: "demoScrubX").flatMap(Double.init) {
             let geometry = ScoreGeometry(size: CGSize(width: 1376, height: 326))
             scrub(toX: x, geometry: geometry)
+            endScrub()
+        }
+        // 譜面を流すときのドラッグの再現: `-demoScoreDragLeft 300`（左へ引く pt。左へ引くと先へ進む）
+        if let left = defaults.string(forKey: "demoScoreDragLeft").flatMap(Double.init) {
+            let geometry = ScoreGeometry(size: CGSize(width: 1376, height: 326))
+            scrubScore(translation: -left, geometry: geometry)
             endScrub()
         }
         // レーンのドラッグの再現: `-demoLaneDrag 160`（pt、下向きが正）
@@ -230,6 +240,8 @@ final class PracticeModel {
     @ObservationIgnored private var resumeAfterScrub = false
     /// レーンのドラッグを始めたときの拍
     @ObservationIgnored private var laneScrubStartBeat: Double?
+    /// 譜面（流す表示）のドラッグを始めたときの、再生位置の帯の上の x
+    @ObservationIgnored private var scoreScrubStartX: CGFloat?
 
     /// 動かせる範囲（ループ範囲と、その前の助走の1小節）
     private var scrubRange: ClosedRange<Double> {
@@ -261,6 +273,26 @@ final class PracticeModel {
         clampedSeek(ScorePaging.beat(atX: x, page: page, score: score, geometry: geometry))
     }
 
+    /// 譜面（流す表示）をドラッグ中か
+    var isDraggingScore: Bool { scoreScrubStartX != nil }
+
+    /// 譜面を流す表示: 譜面そのものを左右に引く（左へ引くと先へ進む）
+    func scrubScore(translation dx: CGFloat, geometry: ScoreGeometry) {
+        if scoreScrubStartX == nil {
+            beginScrub()
+            scoreScrubStartX = scroll.x(beat: currentBeat, geometry: geometry)
+        }
+        guard let start = scoreScrubStartX else { return }
+        clampedSeek(scroll.beat(atX: start - dx, geometry: geometry))
+    }
+
+    /// 譜面を流す表示: タップした位置が中央の線に来るように移る
+    func tapScore(atX x: CGFloat, geometry: ScoreGeometry) {
+        beginScrub()
+        let here = scroll.x(beat: currentBeat, geometry: geometry)
+        clampedSeek(scroll.beat(atX: here + x - ScoreScroll.playheadX(geometry), geometry: geometry))
+    }
+
     /// レーン: 下へドラッグすると先へ進む（ノーツが指についてくる）。1拍の高さで1拍
     func scrubLane(translation dy: CGFloat, pointsPerBeat: CGFloat) {
         if laneScrubStartBeat == nil {
@@ -275,6 +307,7 @@ final class PracticeModel {
         guard isScrubbing else { return }
         isScrubbing = false
         laneScrubStartBeat = nil
+        scoreScrubStartX = nil
         let snapped = ScorePaging.snapToBeat(currentBeat, score: score)
         seek(toBeat: min(max(snapped, scrubRange.lowerBound), scrubRange.upperBound))
         scrubPage = nil

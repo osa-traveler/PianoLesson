@@ -83,7 +83,8 @@ public enum MusicXMLImporter {
             (Double($0.tick) / Double(ticksPerQuarter), $0.bpm)
         })
         let score = Score(title: title, composer: composer, ticksPerQuarter: ticksPerQuarter,
-                          tempoMap: tempo, measures: builder.measures, notes: builder.notes)
+                          tempoMap: tempo, measures: builder.measures, notes: builder.notes,
+                          chordSymbols: builder.chordSymbols)
         return ImportResult(score: score, warnings: warnings)
     }
 
@@ -97,6 +98,7 @@ private struct PartBuilder {
     let tpq = MusicXMLImporter.ticksPerQuarter
     var measures: [Measure] = []
     var notes: [Note] = []
+    var chordSymbols: [ChordSymbol] = []
     var tempoChanges: [(tick: Int, bpm: Double)] = []
     var warnings: [String] = []
 
@@ -186,6 +188,11 @@ private struct PartBuilder {
                 readTempo(e, at: measureStart + pos)
             case "barline":
                 if e.has("repeat") || e.has("ending") { hasRepeats = true }
+            case "harmony":
+                if e.attributes["print-object"] != "no",
+                   let symbol = Self.chordSymbol(e, tick: measureStart + pos + ticks(e.int("offset") ?? 0), measure: index) {
+                    chordSymbols.append(symbol)
+                }
             default:
                 break
             }
@@ -211,6 +218,28 @@ private struct PartBuilder {
         measures.append(Measure(index: index, number: number, startTick: measureStart, lengthTicks: length,
                                 time: measureTime, key: key, clefs: clefs))
         measureStart += length
+    }
+
+    /// harmony を読む。根音が無く kind が none でもないものは読み飛ばす
+    private static func chordSymbol(_ e: XMLElementNode, tick: Int, measure: Int) -> ChordSymbol? {
+        guard let kindNode = e.child("kind") else { return nil }
+        let kind = kindNode.text.trimmed
+        let rootStep = e.child("root")?.string("root-step").flatMap { Step(letter: $0) }
+        if rootStep == nil, kind != "none" { return nil }
+        func alter(_ node: XMLElementNode?, _ name: String) -> Int {
+            Int((node?.double(name) ?? 0).rounded())
+        }
+        let bass = e.child("bass")
+        let degrees: [ChordSymbol.Degree] = e.children("degree").compactMap { d in
+            guard d.attributes["print-object"] != "no", let value = d.int("degree-value"),
+                  let type = ChordSymbol.Degree.Kind(rawValue: d.string("degree-type") ?? "") else { return nil }
+            return ChordSymbol.Degree(value: value, alter: alter(d, "degree-alter"), kind: type)
+        }
+        return ChordSymbol(
+            tick: max(0, tick), measureIndex: measure, rootStep: rootStep, rootAlter: alter(e.child("root"), "root-alter"),
+            kind: kind, kindText: kindNode.attributes["text"],
+            bassStep: bass?.string("bass-step").flatMap { Step(letter: $0) }, bassAlter: alter(bass, "bass-alter"),
+            degrees: degrees)
     }
 
     private mutating func readTempo(_ sound: XMLElementNode, at tick: Int) {

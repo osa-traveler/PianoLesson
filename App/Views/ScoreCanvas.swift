@@ -1,34 +1,43 @@
 import PianoCore
 import SwiftUI
 
-/// 譜面ビュー（仕様 5章）。4小節ずつのページで表示し、切り替え時は横にスライドする。
+/// 譜面ビュー（仕様 5章）。再生位置を中央に固定して譜面を流すか、4小節ずつのページで表示する
+/// （ページの切り替え時は横にスライドする）。
 struct ScoreCanvas: View {
     let score: Score
     let engraving: EngravedScore
     let beat: Double
     let settings: PracticeSettings
-    /// ドラッグ中は表示するページを固定する
+    let scroll: ScoreScroll
+    /// ドラッグ中は表示するページを固定する（ページ送りのとき）
     var fixedPage: Int?
 
     var body: some View {
         Canvas { context, size in
             let geo = ScoreGeometry(size: size)
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.panel))
-            let paging = fixedPage.map { (page: $0, slide: Double?.none) }
-                ?? ScorePaging.state(score: score, beat: beat, rate: settings.tempoRatio)
-            if let slide = paging.slide {
-                let t = 1 - pow(1 - slide, 3)
-                var previous = context
-                previous.translateBy(x: -t * size.width, y: 0)
-                renderer(geo, page: paging.page - 1).draw(&previous)
-                var current = context
-                current.translateBy(x: (1 - t) * size.width, y: 0)
-                renderer(geo, page: paging.page).draw(&current)
+            if settings.scrollScore {
+                let offset = scroll.offset(beat: beat, geometry: geo)
+                let leftMeasure = scroll.measureIndex(atX: geo.firstMeasureX - offset, geometry: geo)
+                ScorePageRenderer(score: score, engraving: engraving, geo: geo, beat: beat, settings: settings,
+                                  indices: scroll.visibleMeasures(offset: offset, geometry: geo), slotBase: 0)
+                    .drawScrolling(&context, offset: offset, leftMeasure: leftMeasure)
+                drawStaffLabels(&context, geo: geo, measure: leftMeasure)
             } else {
-                renderer(geo, page: paging.page).draw(&context)
-            }
-            if settings.showStaffGuides {
-                drawStaffLabels(&context, geo: geo, page: paging.page)
+                let paging = fixedPage.map { (page: $0, slide: Double?.none) }
+                    ?? ScorePaging.state(score: score, beat: beat, rate: settings.tempoRatio)
+                if let slide = paging.slide {
+                    let t = 1 - pow(1 - slide, 3)
+                    var previous = context
+                    previous.translateBy(x: -t * size.width, y: 0)
+                    renderer(geo, page: paging.page - 1).draw(&previous)
+                    var current = context
+                    current.translateBy(x: (1 - t) * size.width, y: 0)
+                    renderer(geo, page: paging.page).draw(&current)
+                } else {
+                    renderer(geo, page: paging.page).draw(&context)
+                }
+                drawStaffLabels(&context, geo: geo, measure: paging.page * ScoreGeometry.measuresPerPage)
             }
             context.fill(Path(CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)),
                          with: .color(Theme.rule))
@@ -36,14 +45,16 @@ struct ScoreCanvas: View {
     }
 
     private func renderer(_ geo: ScoreGeometry, page: Int) -> ScorePageRenderer {
-        ScorePageRenderer(score: score, engraving: engraving, geo: geo, beat: beat,
-                          settings: settings, page: page)
+        let first = page * ScoreGeometry.measuresPerPage
+        return ScorePageRenderer(score: score, engraving: engraving, geo: geo, beat: beat, settings: settings,
+                                 indices: first..<max(first, min(first + ScoreGeometry.measuresPerPage,
+                                                                 engraving.measures.count)),
+                                 slotBase: first)
     }
 
     /// 五線の左端に線ごとの音名（ト音 = 右手の色、ヘ音 = 左手の色）
-    private func drawStaffLabels(_ context: inout GraphicsContext, geo: ScoreGeometry, page: Int) {
-        let index = page * ScoreGeometry.measuresPerPage
-        guard engraving.measures.indices.contains(index) else { return }
+    private func drawStaffLabels(_ context: inout GraphicsContext, geo: ScoreGeometry, measure index: Int) {
+        guard settings.showStaffGuides, engraving.measures.indices.contains(index) else { return }
         let clefs = engraving.measures[index].clefs
         for (staff, hand) in [(1, Hand.right), (2, Hand.left)] {
             guard let clef = clefs[staff] else { continue }
@@ -60,14 +71,16 @@ struct ScoreCanvas: View {
     }
 }
 
-/// 1ページ（4小節）ぶんの描画
+/// 小節の並びの描画。小節 mi は「slot = mi − slotBase」の位置に置く。
+/// ページ送りでは1ページ（4小節）、譜面を流すときは見えている小節を描く
 private struct ScorePageRenderer {
     let score: Score
     let engraving: EngravedScore
     let geo: ScoreGeometry
     let beat: Double
     let settings: PracticeSettings
-    let page: Int
+    let indices: Range<Int>
+    let slotBase: Int
 
     private let glyphs = MusicGlyphs.shared
     private var G: CGFloat { geo.space }
@@ -76,24 +89,67 @@ private struct ScorePageRenderer {
     private var stemWidth: CGFloat { 1.4 * geo.scale }
     private var lineWidth: CGFloat { max(1, geo.scale) }
 
-    private var measureIndices: Range<Int> {
-        let first = page * ScoreGeometry.measuresPerPage
-        return first..<min(first + ScoreGeometry.measuresPerPage, engraving.measures.count)
-    }
+    private var measureIndices: Range<Int> { indices }
 
+    /// ページ送り
     func draw(_ context: inout GraphicsContext) {
-        let indices = measureIndices
         guard !indices.isEmpty else { return }
         drawHighlight(&context)
         drawStaves(&context, measureCount: indices.count, isLastPage: indices.upperBound == engraving.measures.count)
-        drawPageStart(&context, measure: engraving.measures[indices.lowerBound])
+        drawPageStart(&context, measure: engraving.measures[indices.lowerBound], showTime: indices.lowerBound == 0)
+        drawMeasures(&context)
+        if let slot = currentSlot() {
+            let m = engraving.measures[indices.lowerBound + slot]
+            let fraction = m.lengthBeats > 0 ? min(max((beat - m.startBeat) / m.lengthBeats, 0), 1) : 0
+            drawPlayhead(&context, x: geo.x(slot: slot, fraction: fraction))
+        }
+    }
 
+    /// 譜面を流す: 帯を offset だけずらして描き、左端の音部記号・調号と中央の再生位置の線は固定する
+    func drawScrolling(_ context: inout GraphicsContext, offset: CGFloat, leftMeasure: Int) {
+        var strip = context
+        strip.translateBy(x: offset, y: 0)
+        let count = engraving.measures.count
+        let endX = offset + geo.measureX(slot: count)
+        if !indices.isEmpty {
+            drawHighlight(&strip)
+        }
+        drawStaffLines(&context, from: geo.staffLeft, to: min(geo.staffRight, endX))
+        if !indices.isEmpty {
+            let top = geo.topLineY(staff: 1)
+            let height = geo.bottomLineY(staff: 2) - top
+            for mi in indices {
+                drawBarline(&strip, x: geo.measureX(slot: mi + 1), top: top, height: height, final: mi == count - 1)
+            }
+            drawMeasures(&strip)
+        }
+
+        // 左端（音部記号・調号・拍子記号）。流れてきた音符はこの下に隠れる
+        let edge = geo.firstMeasureX - 0.4 * G
+        context.fill(Path(CGRect(x: 0, y: 0, width: edge, height: geo.size.height)), with: .color(Theme.panel))
+        context.fill(Path(CGRect(x: edge, y: 0, width: 1.5 * G, height: geo.size.height)),
+                     with: .linearGradient(Gradient(colors: [Theme.panel, Theme.panel.opacity(0)]),
+                                           startPoint: CGPoint(x: edge, y: 0), endPoint: CGPoint(x: edge + 1.5 * G, y: 0)))
+        drawStaffLines(&context, from: geo.staffLeft, to: edge)
+        let top = geo.topLineY(staff: 1)
+        context.fill(Path(CGRect(x: geo.staffLeft, y: top, width: 1.5 * geo.scale, height: geo.bottomLineY(staff: 2) - top)),
+                     with: .color(Theme.staff))
+        if engraving.measures.indices.contains(leftMeasure) {
+            drawPageStart(&context, measure: engraving.measures[leftMeasure], showTime: true)
+        }
+        drawPlayhead(&context, x: ScoreScroll.playheadX(geo))
+    }
+
+    private func drawMeasures(_ context: inout GraphicsContext) {
         var chordGeoms: [Int: ChordGeom] = [:]
-        for (slot, mi) in indices.enumerated() {
+        for mi in indices {
+            let slot = mi - slotBase
             let m = engraving.measures[mi]
             if slot > 0 { drawClefChanges(&context, measure: m, slot: slot) }
-            context.draw(Text(m.number).font(.ui(11)).foregroundStyle(Theme.subLight),
-                         at: CGPoint(x: geo.measureX(slot: slot) + 3, y: geo.systemTop - 3), anchor: .bottomLeading)
+            let number = context.resolve(Text(m.number).font(.ui(11)).foregroundStyle(Theme.subLight))
+            context.draw(number, at: CGPoint(x: geo.measureX(slot: slot) + 3, y: geo.systemTop - 3), anchor: .bottomLeading)
+            drawChordSymbols(&context, measure: m, slot: slot,
+                             minX: geo.measureX(slot: slot) + 3 + number.measure(in: geo.size).width + 6)
             var geoms = layoutChords(measure: m, slot: slot)
             applyBeams(measure: m, geoms: &geoms)
             for c in m.chords { if let g = geoms[c.id] { chordGeoms[c.id] = g } }
@@ -104,7 +160,6 @@ private struct ScorePageRenderer {
             drawBeams(&context, measure: m, geoms: geoms)
         }
         drawTies(&context, geoms: chordGeoms)
-        drawPlayhead(&context)
     }
 
     // MARK: - 色
@@ -121,7 +176,7 @@ private struct ScorePageRenderer {
     private func currentSlot() -> Int? {
         guard beat >= 0, beat < score.lengthBeats else { return nil }
         let mi = score.measureIndex(atBeat: beat)
-        return measureIndices.contains(mi) ? mi - measureIndices.lowerBound : nil
+        return measureIndices.contains(mi) ? mi - slotBase : nil
     }
 
     private func drawHighlight(_ context: inout GraphicsContext) {
@@ -131,11 +186,7 @@ private struct ScorePageRenderer {
         context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(Theme.measureHi))
     }
 
-    private func drawPlayhead(_ context: inout GraphicsContext) {
-        guard let slot = currentSlot() else { return }
-        let m = engraving.measures[measureIndices.lowerBound + slot]
-        let fraction = m.lengthBeats > 0 ? min(max((beat - m.startBeat) / m.lengthBeats, 0), 1) : 0
-        let x = geo.x(slot: slot, fraction: fraction)
+    private func drawPlayhead(_ context: inout GraphicsContext, x: CGFloat) {
         context.fill(Path(CGRect(x: x - 1, y: geo.systemTop, width: 2, height: geo.systemBottom - geo.systemTop)),
                      with: .color(Theme.ink))
         context.fill(Path(ellipseIn: CGRect(x: x - 5, y: geo.systemTop - 5, width: 10, height: 10)),
@@ -144,7 +195,18 @@ private struct ScorePageRenderer {
 
     private func drawStaves(_ context: inout GraphicsContext, measureCount: Int, isLastPage: Bool) {
         let left = geo.staffLeft
-        let right = geo.measureX(slot: measureCount)
+        drawStaffLines(&context, from: left, to: geo.measureX(slot: measureCount))
+        let top = geo.topLineY(staff: 1)
+        let height = geo.bottomLineY(staff: 2) - top
+        context.fill(Path(CGRect(x: left, y: top, width: 1.5 * geo.scale, height: height)), with: .color(Theme.staff))
+        for slot in 1...measureCount {
+            drawBarline(&context, x: geo.measureX(slot: slot), top: top, height: height,
+                        final: slot == measureCount && isLastPage)
+        }
+    }
+
+    private func drawStaffLines(_ context: inout GraphicsContext, from left: CGFloat, to right: CGFloat) {
+        guard right > left else { return }
         for staff in [1, 2] {
             for line in 0..<5 {
                 let y = geo.bottomLineY(staff: staff) - CGFloat(line) * G
@@ -152,20 +214,18 @@ private struct ScorePageRenderer {
                              with: .color(Theme.staff))
             }
         }
-        let top = geo.topLineY(staff: 1)
-        let height = geo.bottomLineY(staff: 2) - top
-        context.fill(Path(CGRect(x: left, y: top, width: 1.5 * geo.scale, height: height)), with: .color(Theme.staff))
-        for slot in 1...measureCount {
-            let x = geo.measureX(slot: slot)
-            if slot == measureCount, isLastPage {
-                let thick: CGFloat = 3
-                context.fill(Path(CGRect(x: x - thick, y: top, width: thick, height: height)), with: .color(Theme.staff))
-                context.fill(Path(CGRect(x: x - thick - 0.5 * G - lineWidth, y: top, width: lineWidth, height: height)),
-                             with: .color(Theme.staff))
-            } else {
-                context.fill(Path(CGRect(x: x - lineWidth / 2, y: top, width: lineWidth * 1.2, height: height)),
-                             with: .color(Theme.staff))
-            }
+    }
+
+    /// 小節線（final なら終止線）
+    private func drawBarline(_ context: inout GraphicsContext, x: CGFloat, top: CGFloat, height: CGFloat, final: Bool) {
+        if final {
+            let thick: CGFloat = 3
+            context.fill(Path(CGRect(x: x - thick, y: top, width: thick, height: height)), with: .color(Theme.staff))
+            context.fill(Path(CGRect(x: x - thick - 0.5 * G - lineWidth, y: top, width: lineWidth, height: height)),
+                         with: .color(Theme.staff))
+        } else {
+            context.fill(Path(CGRect(x: x - lineWidth / 2, y: top, width: lineWidth * 1.2, height: height)),
+                         with: .color(Theme.staff))
         }
     }
 
@@ -183,7 +243,7 @@ private struct ScorePageRenderer {
     }
 
     /// ページ左端の音部記号・調号・拍子記号
-    private func drawPageStart(_ context: inout GraphicsContext, measure m: EngravedMeasure) {
+    private func drawPageStart(_ context: inout GraphicsContext, measure m: EngravedMeasure, showTime: Bool) {
         let clefX = geo.staffLeft + 6 * geo.sx
         var keyX = clefX
         for staff in [1, 2] {
@@ -194,7 +254,7 @@ private struct ScorePageRenderer {
         }
 
         let timeX = geo.firstMeasureX - 38 * geo.sx
-        let showTime = page == 0 || m.timeChanged
+        let showTime = showTime || m.timeChanged
         if m.key.fifths != 0 {
             let code = m.key.fifths > 0 ? SMuFL.sharp : SMuFL.flat
             let count = abs(m.key.fifths)
@@ -238,6 +298,21 @@ private struct ScorePageRenderer {
             let y = clefY(clef, staff: staff)
             glyphs.draw(clefGlyph(clef), at: CGPoint(x: geo.measureX(slot: slot) + 3, y: y), space: small,
                         color: Theme.ink, in: &context)
+        }
+    }
+
+    // MARK: - コードネーム
+
+    /// 五線の上（小節番号と同じ高さ）に、書かれた拍の位置から左揃えで描く。前のものと重なるときは右へずらす
+    private func drawChordSymbols(_ context: inout GraphicsContext, measure m: EngravedMeasure, slot: Int, minX: CGFloat) {
+        var left = minX
+        for symbol in score.chordSymbols where symbol.measureIndex == m.index {
+            let offset = score.beat(ofTick: symbol.tick) - m.startBeat
+            let text = context.resolve(Text(symbol.displayName).font(.ui(14 * geo.scale, .semibold))
+                                        .foregroundStyle(Theme.ink))
+            let x = max(noteX(m, slot: slot, offset: offset) - headWidth / 2, left)
+            context.draw(text, at: CGPoint(x: x, y: geo.systemTop - 2), anchor: .bottomLeading)
+            left = x + text.measure(in: geo.size).width + 0.6 * G
         }
     }
 
@@ -466,7 +541,7 @@ private struct ScorePageRenderer {
         if indices.lowerBound > 0 {
             ties += engraving.measures[indices.lowerBound - 1].ties.filter { $0.toChord.map { geoms[$0] != nil } ?? false }
         }
-        let pageEnd = geo.measureX(slot: indices.count)
+        let pageEnd = geo.measureX(slot: indices.upperBound - slotBase)
         for tie in ties {
             let from = geoms[tie.fromChord]
             let to = tie.toChord.flatMap { geoms[$0] }

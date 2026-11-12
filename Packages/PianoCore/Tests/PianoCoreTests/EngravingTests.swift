@@ -118,6 +118,34 @@ import Testing
         #expect(ScorePaging.beat(atX: g.size.width + 300, page: 0, score: score, geometry: g) == 16)
     }
 
+    @Test func scrollFollowsNotes() {
+        let score = SampleScores.odeToJoy  // 4/4、4分音符中心。4小節目は付点4分＋8分＋2分
+        let g = ScoreGeometry(size: ScoreGeometry.baseSize)
+        let scroll = ScoreScroll(score: score)
+        // 音の頭では、音符を描く x とちょうど一致する
+        for n in score.notes {
+            let beat = score.beat(ofTick: n.startTick)
+            let mi = score.measureIndex(atBeat: beat)
+            let f = (beat - score.startBeat(of: score.measures[mi])) / 4
+            #expect(abs(scroll.x(beat: beat, geometry: g) - g.x(slot: mi, fraction: f)) < 1e-6)
+        }
+        // 小節線をまたいでも跳ばない（途切れず、逆戻りしない）
+        var previous = scroll.x(beat: -1, geometry: g)
+        for k in 1...1700 {
+            let x = scroll.x(beat: -1 + Double(k) * 0.01, geometry: g)
+            #expect(x > previous && x - previous < 2)
+            previous = x
+        }
+        // x → 拍 は逆変換になっている
+        for beat in stride(from: -2.0, through: 17.0, by: 0.37) {
+            #expect(abs(scroll.beat(atX: scroll.x(beat: beat, geometry: g), geometry: g) - beat) < 1e-9)
+        }
+        // 再生位置の拍が中央の線に来る
+        let offset = scroll.offset(beat: 5, geometry: g)
+        #expect(abs(scroll.x(beat: 5, geometry: g) + offset - ScoreScroll.playheadX(g)) < 1e-9)
+        #expect(scroll.visibleMeasures(offset: offset, geometry: g).contains(1))
+    }
+
     @Test func snap() {
         let score = SampleScores.odeToJoy
         #expect(ScorePaging.snapToBeat(5.4, score: score) == 5)

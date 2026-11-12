@@ -35,6 +35,8 @@ struct LaneCanvas: View {
                          with: .color(palette.blackColumn))
         }
 
+        drawCurrentMeasure(&context, size: size, lane: lane, palette: palette)
+
         let top = beat + settings.lookaheadBeats
         for measure in score.measures {
             let start = score.startBeat(of: measure)
@@ -53,6 +55,23 @@ struct LaneCanvas: View {
             context.draw(Text("\(measure.number)小節").font(.ui(11, .bold)).foregroundStyle(palette.barLabel),
                          at: CGPoint(x: 8, y: y - 3), anchor: .bottomLeading)
         }
+    }
+
+    /// いま弾いている小節の範囲を、譜面の現在小節と同じ色で塗る（黒鍵の列が透けるように重ねる）
+    private func drawCurrentMeasure(_ context: inout GraphicsContext, size: CGSize, lane: LaneMetrics,
+                                    palette: LanePalette) {
+        guard beat >= 0, beat < score.lengthBeats, !score.measures.isEmpty else { return }
+        let m = score.measures[score.measureIndex(atBeat: beat)]
+        let bottom = min(lane.y(beat: score.startBeat(of: m), now: beat), size.height)
+        let top = max(lane.y(beat: score.endBeat(of: m), now: beat), 0)
+        guard bottom > top else { return }
+        var c = context
+        if palette.dark {
+            c.opacity = 0.14
+        } else {
+            c.blendMode = .multiply
+        }
+        c.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)), with: .color(Theme.measureHi))
     }
 
     private func drawNotes(_ context: inout GraphicsContext, lane: LaneMetrics) {

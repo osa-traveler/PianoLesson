@@ -63,17 +63,28 @@ private struct PlayField: View {
         let highlights = KeyStates.compute(score: model.score, beat: beat, hands: settings.hands)
         VStack(spacing: 0) {
             ScoreCanvas(score: model.score, engraving: model.engraving, beat: beat, settings: settings,
-                        fixedPage: model.scrubPage)
+                        scroll: model.scroll, fixedPage: model.scrubPage)
                 .frame(height: scoreHeight)
                 .contentShape(Rectangle())
                 .gesture(
-                    // タップでその位置へ、ドラッグで再生位置を動かす（レーンと鍵盤も追従する）
+                    // 流す表示: 左右のドラッグで譜面を動かす（左へ引くと先へ）、タップでその位置を中央へ。
+                    // ページ送り: タップでその位置へ、ドラッグで再生位置を動かす。どちらもレーンと鍵盤が追従する
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
-                            let size = CGSize(width: layout.width, height: scoreHeight)
-                            model.scrub(toX: value.location.x, geometry: ScoreGeometry(size: size))
+                            let geometry = ScoreGeometry(size: CGSize(width: layout.width, height: scoreHeight))
+                            if !settings.scrollScore {
+                                model.scrub(toX: value.location.x, geometry: geometry)
+                            } else if model.isDraggingScore || abs(value.translation.width) > 6 {
+                                model.scrubScore(translation: value.translation.width, geometry: geometry)
+                            }
                         }
-                        .onEnded { _ in model.endScrub() }
+                        .onEnded { value in
+                            if settings.scrollScore, !model.isDraggingScore {
+                                let geometry = ScoreGeometry(size: CGSize(width: layout.width, height: scoreHeight))
+                                model.tapScore(atX: value.location.x, geometry: geometry)
+                            }
+                            model.endScrub()
+                        }
                 )
             LaneCanvas(score: model.score, layout: layout, beat: beat, settings: settings, judge: judge)
                 .frame(height: laneHeight)

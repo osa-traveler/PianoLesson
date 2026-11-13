@@ -423,6 +423,10 @@ private struct ScorePageRenderer {
             glyphs.draw(code, at: CGPoint(x: right - b.maxX * G, y: g.headYs[i]), space: G, color: color, in: &context)
         }
 
+        if settings.showNoteNames {
+            drawNoteNames(&context, chord: c, geom: g, leftEdge: leftEdge, sharpWidth: sharpWidth)
+        }
+
         // 付点
         if c.dots > 0 {
             let rightEdge = (headXs.max() ?? g.x) + headWidth / 2
@@ -446,6 +450,29 @@ private struct ScorePageRenderer {
         if c.flagCount > 0 {
             glyphs.draw(SMuFL.flag(count: c.flagCount, up: c.stemUp),
                         at: CGPoint(x: g.stemX - stemWidth / 2, y: g.stemEnd), space: G, color: chordColor, in: &context)
+        }
+    }
+
+    /// 符頭の左（臨時記号があればその左）に音名を小さく書く。
+    /// 2度で隣り合う音は、文字が重ならないように1つおきにもう1列左へ出す
+    private func drawNoteNames(_ context: inout GraphicsContext, chord c: EngravedChord, geom g: ChordGeom,
+                               leftEdge: CGFloat, sharpWidth: CGFloat) {
+        let columns = c.heads.compactMap { $0.accidental == nil ? nil : $0.accidentalColumn + 1 }.max() ?? 0
+        // 加線は符頭より 0.4G 左へ出るので、そのときは文字を加線の外に置く
+        let hasLedger = c.heads.contains { $0.diatonic >= g.bottom + 10 || $0.diatonic <= g.bottom - 2 }
+        let gap = columns == 0 && hasLedger ? 0.55 * G : 0.25 * G
+        let right = leftEdge - gap - CGFloat(columns) * (sharpWidth + 0.25 * G)
+        let font = Font.ui(max(8, 0.95 * G), .semibold)
+        var previous: Int?
+        var shifted = false
+        for (i, head) in c.heads.enumerated() {
+            shifted = previous.map { head.diatonic - $0 == 1 && !shifted } ?? false
+            previous = head.diatonic
+            let (color, _) = colors(start: head.startBeat, end: head.endBeat, hand: c.hand)
+            let text = context.resolve(Text(NoteNaming.name(head.spelling, settings.naming))
+                                        .font(font).foregroundStyle(color.opacity(0.75)))
+            let x = right - (shifted ? text.measure(in: geo.size).width + 0.2 * G : 0)
+            context.draw(text, at: CGPoint(x: x, y: g.headYs[i]), anchor: .trailing)
         }
     }
 

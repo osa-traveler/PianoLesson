@@ -127,7 +127,7 @@ public struct EngravedScore: Sendable {
             let (inferredType, inferredDots) = NoteType.infer(beats: Double(first.durationTicks) / q)
             let heads = group.compactMap { n -> EngravedHead? in
                 guard let sp = n.spelling else { return nil }
-                return EngravedHead(noteId: n.id, diatonic: sp.diatonic, accidental: accidentals[n.id],
+                return EngravedHead(noteId: n.id, spelling: sp, diatonic: sp.diatonic, accidental: accidentals[n.id],
                                     startBeat: Double(n.startTick) / q,
                                     endBeat: Double(n.startTick + n.durationTicks) / q)
             }.sorted { $0.diatonic < $1.diatonic }
@@ -274,6 +274,7 @@ public struct EngravedMeasure: Sendable {
 
 public struct EngravedHead: Sendable {
     public var noteId: Int
+    public var spelling: Spelling
     public var diatonic: Int
     public var accidental: Accidental?
     public var startBeat: Double

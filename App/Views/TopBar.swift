@@ -30,7 +30,10 @@ struct TopBar: View {
 
             tempo
             HandsPicker(selection: $model.settings.hands)
-            GuideToggle(isOn: $model.settings.showStaffGuides)
+            ChipToggle(title: "五線ガイド", systemImage: "line.3.horizontal", rotateIcon: true,
+                       isOn: $model.settings.showStaffGuides)
+            ChipToggle(title: "音名", systemImage: "character.textbox", isOn: $model.settings.showNoteNames)
+                .accessibilityHint("譜面の音符の左に音名を出します")
             WaitToggle(isOn: $model.settings.waitForCorrectKey, isAvailable: model.isWaitAvailable)
             SettingsButton(settings: $model.settings)
             LoopButton(model: model)
@@ -100,15 +103,19 @@ private struct HandsPicker: View {
     }
 }
 
-private struct GuideToggle: View {
+/// オン・オフの切り替えボタン（五線ガイド・音名）
+private struct ChipToggle: View {
+    let title: String
+    let systemImage: String
+    var rotateIcon = false
     @Binding var isOn: Bool
 
     var body: some View {
         Button { isOn.toggle() } label: {
             HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal")
-                    .rotationEffect(.degrees(90))
-                Text("五線ガイド").font(.ui(13, .medium))
+                Image(systemName: systemImage)
+                    .rotationEffect(.degrees(rotateIcon ? 90 : 0))
+                Text(title).font(.ui(13, .medium))
             }
             .foregroundStyle(isOn ? .white : Theme.ink)
             .padding(.horizontal, 12)

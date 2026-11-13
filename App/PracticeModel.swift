@@ -88,6 +88,7 @@ final class PracticeModel {
             settings.loopRange = loop[0]...loop[1]
         }
         if defaults.bool(forKey: "darkLane") { settings.darkLane = true }
+        if defaults.bool(forKey: "showNoteNames") { settings.showNoteNames = true }
         if defaults.object(forKey: "scrollScore") != nil { settings.scrollScore = defaults.bool(forKey: "scrollScore") }
         if defaults.bool(forKey: "autoplay") { togglePlay() }
         // 譜面のドラッグの再現: `-demoScrubX 700`（13インチの譜面パネルの座標）

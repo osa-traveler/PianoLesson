@@ -23,6 +23,8 @@ public struct PracticeSettings: Codable, Sendable, Equatable {
     public var darkLane = false
     /// 譜面を流す（再生位置を中央に固定）。false なら4小節ずつのページ送り
     public var scrollScore = true
+    /// 譜面の符頭の左に音名を小さく出す
+    public var showNoteNames = false
 
     // 音（0…1）
     public var rightVolume = 0.8
@@ -61,6 +63,7 @@ public struct PracticeSettings: Codable, Sendable, Equatable {
         naming = try c.decodeIfPresent(Naming.self, forKey: .naming) ?? d.naming
         darkLane = try c.decodeIfPresent(Bool.self, forKey: .darkLane) ?? d.darkLane
         scrollScore = try c.decodeIfPresent(Bool.self, forKey: .scrollScore) ?? d.scrollScore
+        showNoteNames = try c.decodeIfPresent(Bool.self, forKey: .showNoteNames) ?? d.showNoteNames
         rightVolume = try c.decodeIfPresent(Double.self, forKey: .rightVolume) ?? d.rightVolume
         leftVolume = try c.decodeIfPresent(Double.self, forKey: .leftVolume) ?? d.leftVolume
         metronomeVolume = try c.decodeIfPresent(Double.self, forKey: .metronomeVolume) ?? d.metronomeVolume

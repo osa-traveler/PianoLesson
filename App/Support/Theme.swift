@@ -23,6 +23,10 @@ enum Theme {
     static let miss = Color(hex: 0xD92D20)
     static let button = Color(hex: 0xF0F1F3)
     static let keyName = Color(hex: 0x6B717C)
+    /// 譜面の符頭の横の音名（これから弾く音）。黒い音符に埋もれないように青
+    static let noteName = Color(hex: 0x1A73C9)
+    /// コード（レーンのコードネーム・鍵盤の構成音の印）
+    static let chord = Color(hex: 0x7B4FD6)
     static let blackKeyUpcoming = Color(hex: 0x3A3E46)
 
     static func hand(_ hand: Hand) -> Color { hand == .right ? handR : handL }
@@ -40,6 +44,7 @@ struct LanePalette {
     var judgeLine: Color { dark ? .white : Theme.ink }
     var barLabel: Color { dark ? Color(hex: 0x8A909A) : Theme.subLight }
     var guideOpacity: Double { dark ? 0.8 : 0.55 }
+    var chordName: Color { dark ? Color(hex: 0xB79CFF) : Theme.chord }
 }
 
 extension Color {

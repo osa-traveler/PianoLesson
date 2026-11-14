@@ -102,3 +102,94 @@ public struct ChordSymbol: Hashable, Sendable, Codable {
         }
     }
 }
+
+// MARK: - 構成音
+
+extension ChordSymbol {
+    /// 根音の音高クラス（C = 0）。N.C. なら nil
+    public var rootPitchClass: Int? {
+        rootStep.map { Self.pitchClass($0, rootAlter) }
+    }
+
+    /// 分数コードのベース音の音高クラス
+    public var bassPitchClass: Int? {
+        bassStep.map { Self.pitchClass($0, bassAlter) }
+    }
+
+    /// コードを作る音の音高クラス（C = 0 … B = 11）。ベース音も含む。N.C. なら空
+    public var pitchClasses: Set<Int> {
+        guard let root = rootPitchClass else { return [] }
+        var intervals = Self.intervals(kind)
+        for d in degrees {
+            let base = Self.degreeSemitones(d.value)
+            switch d.kind {
+            case .add:
+                intervals.insert(base + d.alter)
+            case .alter, .subtract:
+                // 同じ度数の音（半音上下も含む）を除いてから、変化した音を入れる
+                intervals = intervals.filter { ![-1, 0, 1].map { (base + $0) % 12 }.contains($0 % 12) }
+                if d.kind == .alter { intervals.insert(base + d.alter) }
+            }
+        }
+        var result = Set(intervals.map { ((root + $0) % 12 + 12) % 12 })
+        if let bass = bassPitchClass { result.insert(bass) }
+        return result
+    }
+
+    static func pitchClass(_ step: Step, _ alter: Int) -> Int {
+        let natural = [0, 2, 4, 5, 7, 9, 11][step.rawValue]
+        return ((natural + alter) % 12 + 12) % 12
+    }
+
+    /// 度数（1〜13）の半音数。7 は短7度（コードの「7」）
+    static func degreeSemitones(_ value: Int) -> Int {
+        let table = [1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 10, 9: 14, 11: 17, 13: 21]
+        return table[value] ?? 0
+    }
+
+    /// MusicXML の kind ごとの、根音からの半音数
+    static func intervals(_ kind: String) -> Set<Int> {
+        switch kind {
+        case "minor": [0, 3, 7]
+        case "augmented": [0, 4, 8]
+        case "diminished": [0, 3, 6]
+        case "dominant": [0, 4, 7, 10]
+        case "major-seventh": [0, 4, 7, 11]
+        case "minor-seventh": [0, 3, 7, 10]
+        case "diminished-seventh": [0, 3, 6, 9]
+        case "augmented-seventh": [0, 4, 8, 10]
+        case "half-diminished": [0, 3, 6, 10]
+        case "major-minor": [0, 3, 7, 11]
+        case "major-sixth": [0, 4, 7, 9]
+        case "minor-sixth": [0, 3, 7, 9]
+        case "dominant-ninth": [0, 4, 7, 10, 14]
+        case "major-ninth": [0, 4, 7, 11, 14]
+        case "minor-ninth": [0, 3, 7, 10, 14]
+        case "dominant-11th": [0, 4, 7, 10, 14, 17]
+        case "major-11th": [0, 4, 7, 11, 14, 17]
+        case "minor-11th": [0, 3, 7, 10, 14, 17]
+        case "dominant-13th": [0, 4, 7, 10, 14, 21]
+        case "major-13th": [0, 4, 7, 11, 14, 21]
+        case "minor-13th": [0, 3, 7, 10, 14, 21]
+        case "suspended-second": [0, 2, 7]
+        case "suspended-fourth": [0, 5, 7]
+        case "power": [0, 7]
+        case "none": []
+        default: [0, 4, 7]
+        }
+    }
+}
+
+extension Score {
+    /// 拍位置で効いているコードネーム（直前に書かれたもの）。曲の前後や N.C. の扱いは呼ぶ側で
+    public func chordSymbol(atBeat beat: Double) -> ChordSymbol? {
+        guard beat >= 0, beat < lengthBeats else { return nil }
+        let tick = beat * Double(ticksPerQuarter)
+        var lo = 0, hi = chordSymbols.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if Double(chordSymbols[mid].tick) <= tick + 1e-6 { lo = mid + 1 } else { hi = mid }
+        }
+        return lo > 0 ? chordSymbols[lo - 1] : nil
+    }
+}

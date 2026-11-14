@@ -80,6 +80,31 @@ import Testing
         #expect(score.chordSymbols.map(\.displayName) == ["F♯m7(11)", "C/E", "B♭7", "N.C."])
         #expect(score.chordSymbols.map(\.tick) == [0, 960, 1920, 1920 + 1440])
         #expect(score.chordSymbols.map(\.measureIndex) == [0, 0, 1, 1])
+
+        // 構成音（C = 0）: F♯m7(11) = F♯ A C♯ E + B、C/E = C E G、B♭7 = B♭ D F A♭、N.C. = なし
+        #expect(score.chordSymbols.map(\.pitchClasses) == [[6, 9, 1, 4, 11], [0, 4, 7], [10, 2, 5, 8], []])
+        #expect(score.chordSymbols[0].rootPitchClass == 6)
+        #expect(score.chordSymbols[1].bassPitchClass == 4)
+        // 拍位置で効いているコード
+        #expect(score.chordSymbol(atBeat: 0)?.displayName == "F♯m7(11)")
+        #expect(score.chordSymbol(atBeat: 1.9)?.displayName == "F♯m7(11)")
+        #expect(score.chordSymbol(atBeat: 2)?.displayName == "C/E")
+        #expect(score.chordSymbol(atBeat: 5)?.displayName == "B♭7")
+        #expect(score.chordSymbol(atBeat: 7.5)?.displayName == "N.C.")
+        #expect(score.chordSymbol(atBeat: 8) == nil)
+    }
+
+    @Test func chordAlterations() {
+        // C7(♭9)、C7(♭5)（5度を置き換え）、Cmaj7(omit3)
+        let flat9 = ChordSymbol(tick: 0, measureIndex: 0, rootStep: .c, kind: "dominant",
+                                degrees: [.init(value: 9, alter: -1, kind: .add)])
+        #expect(flat9.pitchClasses == [0, 4, 7, 10, 1])
+        let flat5 = ChordSymbol(tick: 0, measureIndex: 0, rootStep: .c, kind: "dominant",
+                                degrees: [.init(value: 5, alter: -1, kind: .alter)])
+        #expect(flat5.pitchClasses == [0, 4, 6, 10])
+        let omit3 = ChordSymbol(tick: 0, measureIndex: 0, rootStep: .c, kind: "major-seventh",
+                                degrees: [.init(value: 3, kind: .subtract)])
+        #expect(omit3.pitchClasses == [0, 7, 11])
     }
 
     @Test func rejectsTimewise() {

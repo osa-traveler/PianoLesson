@@ -25,6 +25,8 @@ public struct PracticeSettings: Codable, Sendable, Equatable {
     public var scrollScore = true
     /// 譜面の符頭の左に音名を小さく出す
     public var showNoteNames = false
+    /// コードネームをレーンの左に出し、いまのコードの構成音を鍵盤に印で示す
+    public var showChords = false
 
     // 音（0…1）
     public var rightVolume = 0.8
@@ -64,6 +66,7 @@ public struct PracticeSettings: Codable, Sendable, Equatable {
         darkLane = try c.decodeIfPresent(Bool.self, forKey: .darkLane) ?? d.darkLane
         scrollScore = try c.decodeIfPresent(Bool.self, forKey: .scrollScore) ?? d.scrollScore
         showNoteNames = try c.decodeIfPresent(Bool.self, forKey: .showNoteNames) ?? d.showNoteNames
+        showChords = try c.decodeIfPresent(Bool.self, forKey: .showChords) ?? d.showChords
         rightVolume = try c.decodeIfPresent(Double.self, forKey: .rightVolume) ?? d.rightVolume
         leftVolume = try c.decodeIfPresent(Double.self, forKey: .leftVolume) ?? d.leftVolume
         metronomeVolume = try c.decodeIfPresent(Double.self, forKey: .metronomeVolume) ?? d.metronomeVolume

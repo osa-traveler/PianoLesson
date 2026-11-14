@@ -52,8 +52,27 @@ struct LaneCanvas: View {
             let y = lane.y(beat: start, now: beat)
             context.fill(Path(CGRect(x: 0, y: y - 1, width: size.width, height: 2)),
                          with: .color(palette.barLine))
-            context.draw(Text("\(measure.number)小節").font(.ui(11, .bold)).foregroundStyle(palette.barLabel),
-                         at: CGPoint(x: 8, y: y - 3), anchor: .bottomLeading)
+            let label = context.resolve(Text("\(measure.number)小節").font(.ui(11, .bold))
+                                            .foregroundStyle(palette.barLabel))
+            context.draw(label, at: CGPoint(x: 8, y: y - 3), anchor: .bottomLeading)
+            if settings.showChords {
+                drawChordNames(&context, measure: measure, lane: lane, palette: palette,
+                               labelEnd: 8 + label.measure(in: size).width + 8)
+            }
+        }
+    }
+
+    /// コードネーム。小節の頭のものは「○小節」の右、途中で変わるものはその拍の高さで左端に書く
+    private func drawChordNames(_ context: inout GraphicsContext, measure: Measure, lane: LaneMetrics,
+                                palette: LanePalette, labelEnd: CGFloat) {
+        let end = measure.startTick + measure.lengthTicks
+        for symbol in score.chordSymbols where symbol.tick >= measure.startTick && symbol.tick < end {
+            let atStart = symbol.tick == measure.startTick
+            let y = lane.y(beat: score.beat(ofTick: symbol.tick), now: beat)
+            guard y > -20, y < lane.height + 20 else { continue }
+            context.draw(Text(symbol.displayName).font(.ui(atStart ? 14 : 13, .bold))
+                            .foregroundStyle(palette.chordName),
+                         at: CGPoint(x: atStart ? labelEnd : 8, y: y - 2), anchor: .bottomLeading)
         }
     }
 

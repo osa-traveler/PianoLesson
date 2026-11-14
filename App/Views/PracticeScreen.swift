@@ -122,7 +122,8 @@ private struct PlayField: View {
                 )
             KeyboardCanvas(layout: layout, highlights: highlights,
                            showGuides: settings.showStaffGuides, naming: settings.naming,
-                           pressed: judge.pressed, recentWrong: judge.recentWrong, host: host)
+                           pressed: judge.pressed, recentWrong: judge.recentWrong, host: host,
+                           chord: settings.showChords ? model.score.chordSymbol(atBeat: beat) : nil)
                 .frame(height: PracticeScreen.keyboardHeight)
                 .overlay {
                     KeyboardTouchView(layout: layout, blackLength: KeyboardCanvas.blackKeyLength) { event in

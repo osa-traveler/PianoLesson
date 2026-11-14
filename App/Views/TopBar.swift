@@ -34,6 +34,8 @@ struct TopBar: View {
                        isOn: $model.settings.showStaffGuides)
             ChipToggle(title: "音名", systemImage: "character.textbox", isOn: $model.settings.showNoteNames)
                 .accessibilityHint("譜面の音符の左に音名を出します")
+            ChipToggle(title: "コード", systemImage: "pianokeys", isOn: $model.settings.showChords)
+                .accessibilityHint("レーンにコードネームを、鍵盤にいまのコードの音の印を出します")
             WaitToggle(isOn: $model.settings.waitForCorrectKey, isAvailable: model.isWaitAvailable)
             SettingsButton(settings: $model.settings)
             LoopButton(model: model)

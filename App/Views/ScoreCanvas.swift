@@ -468,9 +468,11 @@ private struct ScorePageRenderer {
         for (i, head) in c.heads.enumerated() {
             shifted = previous.map { head.diatonic - $0 == 1 && !shifted } ?? false
             previous = head.diatonic
+            // これから弾く音（黒）は青にする。鳴っている音・弾き終えた音・自動演奏の手は符頭と同じ色
             let (color, _) = colors(start: head.startBeat, end: head.endBeat, hand: c.hand)
+            let labelColor = color == Theme.ink ? Theme.noteName : color.opacity(0.75)
             let text = context.resolve(Text(NoteNaming.name(head.spelling, settings.naming))
-                                        .font(font).foregroundStyle(color.opacity(0.75)))
+                                        .font(font).foregroundStyle(labelColor))
             let x = right - (shifted ? text.measure(in: geo.size).width + 0.2 * G : 0)
             context.draw(text, at: CGPoint(x: x, y: g.headYs[i]), anchor: .trailing)
         }

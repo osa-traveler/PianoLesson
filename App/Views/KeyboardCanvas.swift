@@ -12,6 +12,8 @@ struct KeyboardCanvas: View {
     /// 離したばかりの間違いの鍵（ホスト時刻）
     var recentWrong: [Int: Double] = [:]
     var host: Double = 0
+    /// いまのコード（印を付ける。nil なら付けない）
+    var chord: ChordSymbol?
 
     static let blackKeyLength: CGFloat = 92
 
@@ -41,6 +43,7 @@ struct KeyboardCanvas: View {
         Canvas { context, size in
             drawWhiteKeys(&context, height: size.height)
             drawBlackKeys(&context, height: size.height)
+            if let chord { drawChordMarks(&context, chord: chord, height: size.height) }
             context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 1)), with: .color(Theme.ruleStrong))
         }
         .background(Theme.bg)
@@ -97,6 +100,25 @@ struct KeyboardCanvas: View {
                 let dot = CGRect(x: rect.midX - 3, y: height - 40, width: 6, height: 6)
                 context.fill(Path(ellipseIn: dot), with: .color(nameColor == .white ? .white : Theme.midC))
             }
+        }
+    }
+
+    /// いまのコードの構成音の鍵に、白鍵は黒鍵の先より少し下、黒鍵は先の近くに丸印を付ける。
+    /// 根音（分数コードならベース音も）は大きめの丸
+    private func drawChordMarks(_ context: inout GraphicsContext, chord: ChordSymbol, height: CGFloat) {
+        let tones = chord.pitchClasses
+        guard !tones.isEmpty else { return }
+        let roots = Set([chord.rootPitchClass, chord.bassPitchClass].compactMap { $0 })
+        let blackLength = Self.blackKeyLength * height / PracticeScreen.keyboardHeight
+        for midi in layout.whiteKeys + layout.blackKeys {
+            let pc = ((midi % 12) + 12) % 12
+            guard tones.contains(pc) else { continue }
+            let black = Pitch.isBlack(midi)
+            let r: CGFloat = roots.contains(pc) ? 6 : 4
+            let center = CGPoint(x: layout.keyCenterX(midi: midi), y: black ? blackLength - 14 : blackLength + 9)
+            let circle = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+            context.fill(circle, with: .color(Theme.chord))
+            context.stroke(circle, with: .color(.white), lineWidth: 1.5)
         }
     }
 
